@@ -1,26 +1,22 @@
-// 랭커클래스 멤버십 강의실 — 운영판 연결
-// 화면이 부르는 주소(/api/...)를 운영 서버로 보내고, 로그인 입장표를 함께 붙입니다.
-// 이 브라우저에 남는 것은 입장표 하나뿐입니다. 과제·기록은 모두 서버에 저장됩니다.
 (function () {
   'use strict';
-  var BASE = '/classroom', API = 'https://ranker-classroom-api.passionpm-classroom-api.workers.dev', KAKAO_KEY = '96e091fdd1fbdad7e109135c85b3677f', TEST = false;
-  var TOKEN_KEY = 'rk_token';
+  var BASE = '/classroom', API = 'https://ranker-classroom-api.passionpm-classroom-api.workers.dev', TEST = false;
+  var TOKEN_KEY = 'rk_token', GATE_KEY = 'rk_gate';
   var MAX_FILE = 10 * 1024 * 1024, SHRINK_OVER = 500 * 1024, MAX_SIDE = 1920;
-  // 다른 사이트가 이 화면을 틀(iframe) 안에 넣어 보여 주는 것을 막습니다
   if (window.top !== window.self) {
     try { window.top.location = window.self.location.href; } catch (e) {}
     document.documentElement.style.display = 'none';
     return;
   }
-  // 서버에서 받은 화면이 이 파일을 다시 부르면 연결만 다시 겁니다
   if (window.__app && window.__app.attach) { window.__app.attach(); return; }
   var apiOrigin = new URL(API).origin;
   var realFetch = window.fetch.bind(window);
 
   function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function getGate() { try { return localStorage.getItem(GATE_KEY) || ''; } catch (e) { return ''; } }
+  function setGate(t) { try { if (t) localStorage.setItem(GATE_KEY, t); else localStorage.removeItem(GATE_KEY); } catch (e) {} }
   function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
 
-  // 큰 사진은 올리기 전에 줄입니다 (긴 쪽 1920px, JPEG)
   function shrink(file) {
     if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type || '') || file.size < SHRINK_OVER || !window.createImageBitmap) return Promise.resolve(file);
     return createImageBitmap(file).then(function (bmp) {
@@ -76,8 +72,51 @@
 
   function toLogin() { location.replace(BASE + '/login.html?return=' + encodeURIComponent(location.pathname + location.search)); }
   function auth() { return { Authorization: 'Bearer ' + getToken() }; }
+  function openHeaders() { var h = { 'X-Gate': getGate() }; if (getToken()) h.Authorization = 'Bearer ' + getToken(); return h; }
+  function write(html) { document.open(); document.write(html); document.close(); }
+  function note(text) {
+    var d = document.createElement('p');
+    d.style.cssText = 'margin:80px 20px;text-align:center;color:#8B95A1;font:500 15px/1.6 Pretendard,-apple-system,"Malgun Gothic",sans-serif';
+    d.textContent = text;
+    (document.body || document.documentElement).appendChild(d);
+  }
+  function gateForm(after) {
+    var old = document.getElementById('gate-box'); if (old) old.remove();
+    var font = document.createElement('link'); font.rel = 'stylesheet';
+    font.href = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+    document.head.appendChild(font);
+    document.body.style.cssText = 'margin:0;background:#F4F5F7';
+    var box = document.createElement('form'); box.id = 'gate-box';
+    box.style.cssText = 'max-width:340px;margin:22vh auto 0;padding:28px 24px;background:#fff;border:1px solid #E3E6EB;border-radius:16px;text-align:center;font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;box-sizing:border-box';
+    var h = document.createElement('p'); h.textContent = '회원 전용 페이지입니다';
+    h.style.cssText = 'margin:0 0 6px;font-size:17px;font-weight:700;color:#1C2430';
+    var d = document.createElement('p'); d.textContent = '안내받은 입장 코드를 입력해 주세요.';
+    d.style.cssText = 'margin:0 0 18px;font-size:13.5px;color:#55606E';
+    var inp = document.createElement('input'); inp.type = 'password'; inp.autocomplete = 'off'; inp.maxLength = 40; inp.setAttribute('aria-label', '입장 코드');
+    inp.style.cssText = 'width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #C9CFD8;border-radius:10px;font:500 16px/1.2 inherit;text-align:center';
+    var btn = document.createElement('button'); btn.type = 'submit'; btn.textContent = '확인';
+    btn.style.cssText = 'width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;background:#1C2430;color:#fff;font:700 15px/1.2 inherit;cursor:pointer';
+    var msg = document.createElement('p'); msg.setAttribute('role', 'alert');
+    msg.style.cssText = 'min-height:18px;margin:12px 0 0;font-size:13px;color:#B42318';
+    [h, d, inp, btn, msg].forEach(function (el) { box.appendChild(el); });
+    box.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (!inp.value.trim()) return;
+      btn.disabled = true; msg.textContent = '';
+      post('/api/gate', { code: inp.value })
+        .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+        .then(function (x) {
+          btn.disabled = false;
+          if (x.s === 200) { setGate(x.j.pass || ''); box.remove(); return after(); }
+          msg.textContent = x.s === 429 ? '여러 번 틀려 잠시 막혔습니다. 10분 뒤 다시 입력해 주세요.' : '입장 코드가 맞지 않습니다.';
+          inp.value = ''; inp.focus();
+        })
+        .catch(function () { btn.disabled = false; msg.textContent = '확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; });
+    });
+    document.body.appendChild(box); inp.focus();
+  }
+  function ready(fn) { if (document.body) fn(); else document.addEventListener('DOMContentLoaded', fn); }
 
-  // 양식 파일은 로그인한 사람만 서버에서 받습니다
   function onClick(ev) {
     var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
     if (!a) return;
@@ -95,7 +134,7 @@
       .catch(function () { alert('양식을 받지 못했습니다. 다시 로그인한 뒤 눌러 주세요.'); });
   }
   function footer() {
-    if (/\/(enter|logout|kakao|privacy|pending)\.html$/.test(location.pathname) || document.getElementById('rk-foot')) return;
+    if (document.title === '회원 전용' || /\/(enter|logout|kakao|privacy|pending)\.html$/.test(location.pathname) || document.getElementById('rk-foot')) return;
     var f = document.createElement('div');
     f.id = 'rk-foot';
     f.style.cssText = 'padding:18px 14px 26px;text-align:center;font:500 12px/1.5 Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;visibility:visible';
@@ -113,7 +152,6 @@
 
   window.__app = {
     base: BASE, api: API, safeReturn: safeReturn, token: getToken, attach: attach,
-    // 화면 받기: 강의실 화면은 로그인한 사람에게만 서버가 내려줍니다
     page: function (name) {
       if (!getToken()) return toLogin();
       realFetch(API + '/api/page?p=' + encodeURIComponent(name), { headers: auth(), cache: 'no-store' })
@@ -127,39 +165,51 @@
                 .then(function (me) { location.replace(BASE + '/banned.html' + (me && me.reason ? '?reason=' + encodeURIComponent(me.reason) : '')); });
             });
           }
+          if (r.status === 429) return note('화면을 너무 자주 열었습니다. 10분 뒤 다시 들어와 주세요.');
           if (!r.ok) throw new Error('x');
-          return r.text().then(function (html) { document.open(); document.write(html); document.close(); });
+          return r.text().then(write);
         })
-        .catch(function () {
-          var d = document.createElement('p');
-          d.style.cssText = 'margin:80px 20px;text-align:center;color:#C5CCD6;font:500 15px/1.6 Pretendard,-apple-system,"Malgun Gothic",sans-serif';
-          d.textContent = '화면을 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.';
-          (document.body || document.documentElement).appendChild(d);
-        });
+        .catch(function () { note('화면을 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'); });
     },
-    // 카카오 로그인 (kakao.html 에서 부릅니다). 카카오가 준 code 는 서버가 확인합니다.
+    open: function (name) {
+      var self = this;
+      realFetch(API + '/api/open?p=' + encodeURIComponent(name), { headers: openHeaders(), cache: 'no-store' })
+        .then(function (r) {
+          if (r.status === 403) { setGate(''); return ready(function () { gateForm(function () { self.open(name); }); }); }
+          if (!r.ok) throw new Error('x');
+          return r.text().then(write);
+        })
+        .catch(function () { ready(function () { note('화면을 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'); }); });
+    },
     kakao: function () {
       var q = new URLSearchParams(location.search);
       var redirectUri = location.origin + BASE + '/kakao.html';
-      if (!KAKAO_KEY) return failTo('server_error');
       if (q.get('error')) return failTo('access_denied');
       var code = q.get('code');
       if (!code) {
         var state = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
         sessionStorage.setItem('rk_kakao_state', state);
         sessionStorage.setItem('rk_kakao_return', q.get('return') || '');
-        location.replace('https://kauth.kakao.com/oauth/authorize?response_type=code'
-          + '&client_id=' + encodeURIComponent(KAKAO_KEY)
-          + '&redirect_uri=' + encodeURIComponent(redirectUri)
-          + '&state=' + encodeURIComponent(state));
+        realFetch(API + '/api/auth/kakao-key', { headers: openHeaders(), cache: 'no-store' })
+          .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+          .then(function (x) {
+            if (x.s === 403) { setGate(''); return location.replace(BASE + '/login.html'); }
+            if (!x.j.key) return failTo('server_error');
+            location.replace('https://kauth.kakao.com/oauth/authorize?response_type=code'
+              + '&client_id=' + encodeURIComponent(x.j.key)
+              + '&redirect_uri=' + encodeURIComponent(redirectUri)
+              + '&state=' + encodeURIComponent(state));
+          })
+          .catch(function () { failTo('server_error'); });
         return;
       }
       var saved = sessionStorage.getItem('rk_kakao_state');
       sessionStorage.removeItem('rk_kakao_state');
       if (!saved || saved !== q.get('state')) return failTo('no_code');
-      post('/api/auth/kakao', { code: code, redirect_uri: redirectUri })
+      post('/api/auth/kakao', { code: code, redirect_uri: redirectUri, gate: getGate() })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
+          if (x.j && x.j.error === 'gate') { setGate(''); return location.replace(BASE + '/login.html'); }
           if (!x.ok || !x.j.token) return failTo((x.j && x.j.error) || 'server_error');
           setToken(x.j.token);
           var ret = sessionStorage.getItem('rk_kakao_return'); sessionStorage.removeItem('rk_kakao_return');
@@ -167,7 +217,6 @@
         })
         .catch(function () { failTo('server_error'); });
     },
-    // 시험용 닉네임 입장 (노트북 안 시험판에서만 만들어집니다)
     testLogin: function () {
       var q = new URLSearchParams(location.search);
       if (!TEST) return failTo('server_error');
@@ -181,7 +230,6 @@
       if (!getToken()) return done();
       post('/api/auth/logout').then(done, done);
     },
-    // 내 기록 모두 삭제 (privacy.html 의 버튼)
     deleteMe: function () {
       return realFetch(API + '/api/me', { method: 'DELETE', headers: { Authorization: 'Bearer ' + getToken() } })
         .then(function (r) { if (r.ok) setToken(''); return r.ok; });
