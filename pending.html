@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https://i.ytimg.com https://ranker-classroom-api.passionpm-classroom-api.workers.dev; media-src 'self' blob: https://ranker-classroom-api.passionpm-classroom-api.workers.dev; connect-src 'self' https://ranker-classroom-api.passionpm-classroom-api.workers.dev; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>승인 대기 · 랭커클래스 멤버십 강의실</title>
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script src="/classroom/prod-api.js"></script>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #F6F8FB; color: #151B26;
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.box { max-width: 460px; width: 100%; background: #fff; border: 1px solid #E3E8F0; border-radius: 20px; padding: 36px 28px; text-align: center; visibility: hidden; }
+h1 { margin: 0 0 12px; font-size: 21px; font-weight: 800; color: #1F56C9; }
+.desc { font-size: 14.5px; line-height: 1.7; color: #5A6474; margin: 0 0 20px; }
+.who { background: #E8EFFB; border: 1px solid #E3E8F0; border-radius: 12px; padding: 14px 16px; margin: 0 0 20px; text-align: left; font-size: 14px; line-height: 1.7; color: #151B26; word-break: break-all; }
+.who small { display: block; font-size: 11.5px; font-weight: 700; color: #5A6474; }
+.btn { display: block; width: 100%; padding: 13px 16px; border: none; border-radius: 10px; font: inherit; font-size: 14.5px; font-weight: 700; text-decoration: none; cursor: pointer; margin-top: 10px; }
+.go { background: #1F56C9; color: #fff; }
+.out { background: #fff; color: #151B26; border: 1px solid #E3E8F0; }
+.btn:focus-visible, a:focus-visible { outline: 3px solid #1F56C9; outline-offset: 2px; }
+.foot { margin-top: 18px; font-size: 12px; }
+.foot a { color: #5A6474; }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <h1>승인을 기다리는 중입니다</h1>
+  <p class="desc">이 강의실은 신청하신 분만 들어올 수 있습니다.<br>운영자가 신청 명단을 확인한 뒤 승인하면 강의실이 열립니다.</p>
+  <div class="who"><small>로그인한 계정</small><span id="who"></span></div>
+  <p class="desc">승인이 늦어지면 위 닉네임과 회원번호를 <b>단톡방 운영진</b>으로 보내 주세요.</p>
+  <a class="btn go" href="/classroom/">승인됐는지 다시 확인</a>
+  <a class="btn out" href="/classroom/logout.html">로그아웃</a>
+  <p class="foot"><a href="/classroom/privacy.html">개인정보 처리방침</a></p>
+</div>
+<script>
+(function () {
+  var app = window.__app;
+  if (!app.token()) return location.replace('/classroom/login.html');
+  fetch('/classroom/api/me', { cache: 'no-store' }).then(function (r) {
+    if (r.status === 401) return location.replace('/classroom/login.html');
+    return r.json().then(function (me) {
+      if (!me.pending) return location.replace('/classroom/');
+      document.getElementById('who').textContent = me.nickname + ' · 카카오 회원번호 ' + me.kakaoId;
+      document.getElementById('box').style.visibility = 'visible';
+    });
+  }).catch(function () {
+    document.getElementById('who').textContent = '계정을 불러오지 못했습니다. 잠시 뒤 다시 확인해 주세요.';
+    document.getElementById('box').style.visibility = 'visible';
+  });
+})();
+</script>
+</body>
+</html>
